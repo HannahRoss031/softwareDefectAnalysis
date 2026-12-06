@@ -61,7 +61,7 @@ dt_imp = pd.Series(models["Decision Tree"].feature_importances_, index=features)
 st.header("Which metrics matter most?")
 st.markdown(
     "Three of the models can tell us which features they leaned on. They measure "
-    "it differently, so I compare them side by side."
+    "it differently, so I compared them side by side."
 )
 
 imp_tabs = st.tabs(["Logistic regression", "Random forest", "Decision tree"])
@@ -261,7 +261,8 @@ st.markdown(
     f"- **Duplicates with conflicting labels:** {n_conflict:,} of {n_total:,} "
     "modules share *identical* metrics with another module that has the "
     "*opposite* label. No model can separate these using the metrics alone, "
-    "which puts a ceiling on achievable accuracy.\n"
+    "which puts a ceiling on achievable accuracy. Finding some way to handle these "
+    "metrics to improve the performance of the analysis could be a future improvement.\n"
     "- **Static metrics only:** The features describe the size and structure of "
     "code, not what it does. They cannot see logic errors, requirement "
     "mismatches, developer experience, change history or test coverage.\n"
@@ -321,6 +322,22 @@ st.markdown(
     "not to certify code as safe."
 )
 
+st.write(
+    "**How to put this into practice:**\n"
+    "1. **Score modules in CI/CD before code review:** Run static metric extraction "
+    "on pull requests and score them with the Random Forest model to rank which "
+    "files carry the highest defect risk.\n"
+    "2. **Tune the cutoff to your team's capacity:** Use a lower threshold on "
+    "safety-critical modules where missing a bug is costly, or a higher threshold "
+    "when review bandwidth is tight and false alarms would slow developers down.\n"
+    "3. **Focus human review on oversized, tangled modules:** Since size and "
+    "branching metrics (`loc`, `v`, `branchCount`) drive risk the most, flag large "
+    "or sprawling functions for refactoring and extra unit tests—while remembering "
+    "that a low risk score does not guarantee bug-free logic.\n\n"
+    "You can test how those metric changes shift a module's risk score in the "
+    "simulator below."
+)
+
 # --- Live demo --------------------------------------------------------------
 st.header("Try it: predict risk for a module")
 st.caption(
@@ -368,4 +385,13 @@ st.caption(
     "against each other. Entering metric combinations that could not occur in "
     "real code (for example, huge volume with a tiny line count) gives "
     "unreliable results."
+)
+
+st.write(
+    "**A scenario worth testing below:**\n"
+    "- **Deceptively small module:** Set `loc = 18`, `v(g) = 3`, "
+    "`branchCount = 5`, and `v = 161` (or leave the **Typical module** preset "
+    "as-is, where models score **0%–41%**). Every model stays well below the "
+    "0.50 cutoff—illustrating the **false-negative blind spot**: static metrics "
+    "cannot see a subtle logic or edge-case bug hiding inside a short, tidy function."
 )

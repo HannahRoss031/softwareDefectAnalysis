@@ -119,6 +119,29 @@ for tab, n in zip(report_tabs, names):
             )
         )
 
+st.write(
+    "Looking across the **Defective** row (`support = 401`) highlights how each algorithm's "
+    "structure shapes its precision–recall trade-off:\n\n"
+    "- **Decision Tree (aggressive threshold splits):** With `class_weight='balanced'`, the "
+    "single tree casts a wide net—producing high recall (`0.561`) but low precision (`0.362`), "
+    "as hard axis-aligned cutoffs over-flag clean boundary modules.\n"
+    "- **Random Forest (stabilized ensemble):** Averaging 200 balanced trees trims false "
+    "positives compared to the single tree (`0.410` precision, `0.534` recall), giving up a "
+    "small amount of recall for higher precision and the strongest overall F1 (`0.464`).\n"
+    "- **Logistic Regression (smooth linear boundary):** Fitting a weighted linear boundary "
+    "across the scaled metrics catches roughly 61% of actual defects (`recall = 0.606`), though "
+    "at the cost of low precision (`0.373`) since a single straight hyperplane cannot cleanly "
+    "separate noisy code metrics without false alarms.\n"
+    "- **KNN (cautious majority bias):** While KNN posts the highest precision on defective "
+    "modules (`0.50`—right half the time it flags a bug), its recall is just `0.20`, meaning "
+    "it lets 80% of real defects slip past. Because `KNeighborsClassifier` does not support "
+    "`class_weight='balanced'`, the clean majority dominates local neighborhoods at the default "
+    "`0.50` cutoff.\n\n"
+    "Notice also that the `class_weight='balanced'` models end up with nearly identical overall "
+    "**accuracy** (~70–72%) despite having noticeably different precision and recall profiles—a "
+    "clear reminder that raw accuracy flattens out the exact trade-offs we care about most."
+)
+
 # --- Confusion matrices -----------------------------------------------------
 st.header("Confusion matrices")
 st.markdown(
@@ -157,6 +180,26 @@ st.caption(
     f"Out of {n_defective:,} truly defective modules. Models with very few false "
     "alarms but many missed bugs are being cautious in the wrong direction for "
     "defect detection."
+)
+
+st.write(
+    "The confusion matrices make each model's boundary behavior concrete out of the **401** "
+    "truly defective modules:\n\n"
+    "- **Decision Tree (wide threshold splits):** Catches **225** real bugs (**44%** missed) "
+    "while triggering **397** false alarms, as hard axis-aligned cutoffs with `class_weight='balanced'` "
+    "cast a broad net over borderline clean modules.\n"
+    "- **Random Forest (selective non-linear boundaries):** Catches **214** bugs (**47%** missed) "
+    "while cutting false alarms down to **308**—nearly 90 fewer than the single Decision Tree and "
+    "over 100 fewer than Logistic Regression—showing how averaging 200 trees isolates risky regions "
+    "more cleanly.\n"
+    "- **Logistic Regression (wide linear net):** Catches the most real bugs (**243**, missing "
+    "**39%**), but triggers **409** false alarms. Balancing class weights shifts its linear decision "
+    "boundary toward the clean class to protect recall, and because a single flat hyperplane cannot "
+    "bend around overlapping code metrics, borderline clean modules get swept into the defective zone.\n"
+    "- **KNN (overly conservative):** Misses **322 of 401 bugs (80%)**, catching just **79** while "
+    "raising only **79** false alarms. Without `class_weight='balanced'`, the 77.5% clean majority "
+    "dominates local neighborhoods—so a module has to sit inside a pocket of defective neighbors "
+    "to cross the `0.50` cutoff."
 )
 
 # --- ROC curves -------------------------------------------------------------
@@ -262,6 +305,19 @@ st.caption(
 
 # --- Feature importance (from the notebook) ---------------------------------
 st.header("Which features drive the predictions?")
+st.write(
+    """
+    **Why inspect Logistic Regression and Random Forest?**  
+    Rather than inspecting all four models, I decided to focus on the top-performing models 
+    based on **ROC AUC**—led by **Random Forest (0.7182)** alongside **Logistic Regression**. 
+    Because ROC AUC measures how reliably a model ranks a defective module above a clean one 
+    across all decision thresholds (where 0.50 is a coin flip and 1.00 is perfect separation), 
+    inspecting these two models shows which code metrics actually drive that risk ranking:
+    - **Logistic Regression** reveals *direction*—whether higher values push defect probability up or down.
+    - **Random Forest** reveals *overall predictive strength*—which features consistently help isolate buggy modules across non-linear tree splits.
+    """
+)
+
 imp_tabs = st.tabs(["Logistic regression coefficients", "Random forest importances"])
 
 with imp_tabs[0]:
@@ -278,6 +334,10 @@ with imp_tabs[0]:
     fig.tight_layout()
     st.pyplot(fig)
     plt.close(fig)
+    st.caption(
+        "**How to read the chart:** Red bars push predicted defect risk up as a metric increases, "
+        "blue bars pull it down, and bars near zero were largely ignored."
+    )
 
     top5 = coefs.reindex(coefs.abs().sort_values(ascending=False).index).head(5)
     top5_df = pd.DataFrame(
@@ -289,15 +349,13 @@ with imp_tabs[0]:
     )
     st.write("**Top 5 by absolute coefficient**")
     st.dataframe(top5_df.style.format({"coefficient": "{:.3f}"}), hide_index=True)
-    st.markdown(
-        "Red bars push the predicted probability of a defect up as the feature "
-        "grows, blue bars push it down, and bars near zero were mostly ignored. "
-        "**Be careful reading individual signs.** Many features are near-duplicates "
-        "of each other (see the correlation page), so the model can give one a large "
-        "positive weight and a correlated partner a large negative weight to offset "
-        "it. A negative coefficient on something like volume or total operands does "
-        "not mean that more code is safer; it usually means the signal is being "
-        "shared out among overlapping metrics."
+    st.caption(
+        "**Note:** Because many Halstead and size "
+        "metrics are near-duplicates (see the correlation page), correlated features "
+        "often split the weight—one gets a large positive coefficient while a closely "
+        "related metric gets a negative one to counterbalance it. A negative weight "
+        "on `v` (volume) or `total_Opnd` (total operands) doesn't mean larger code "
+        "is safer; it just reflects overlapping metrics trading off against each other."
     )
 
 with imp_tabs[1]:

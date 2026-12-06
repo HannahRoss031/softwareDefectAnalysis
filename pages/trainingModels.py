@@ -17,7 +17,6 @@ TARGET = "defects"
 RANDOM_STATE = 42
 LABEL_MAP = {"true": 1, "false": 0, "yes": 1, "no": 0, "1": 1, "0": 0}
 
-
 # ----------------------------------------------------------------------------
 # Data helpers (reuse the cleaned frame from Stage 1, or rebuild it)
 # ----------------------------------------------------------------------------
@@ -43,7 +42,7 @@ def split(df: pd.DataFrame):
 
 
 def make_prep() -> Pipeline:
-    """Impute -> log1p -> RobustScaler (used by logistic regression and KNN)."""
+    """Impute -> log1p -> RobustScaler (for logistic regression and KNN)."""
     return Pipeline(
         [
             ("imputer", SimpleImputer(strategy="median")),
@@ -175,7 +174,7 @@ with st.expander("Pre-flight checks before scaling"):
         st.caption(
             "RobustScaler divides by the IQR. When it is 0, scikit-learn falls "
             "back to dividing by 1, so those columns are centered but not "
-            "scaled. This is harmless for mostly-zero columns but worth knowing."
+            "scaled. This is harmless for mostly-zero columns, but worth knowing."
         )
     else:
         st.write("**Columns with IQR = 0:** none")
@@ -209,10 +208,6 @@ st.markdown(
     "and the test score would look better than it really is. So the pipeline "
     "calls `fit_transform` on train and only `transform` on test."
 )
-st.caption(
-    "After scaling, values below the column median are negative, values equal to "
-    "it are 0, and values above it are positive, which is expected."
-)
 
 # Train everything (cached on the sidebar settings)
 trained = train_all(
@@ -226,8 +221,17 @@ scaled_preview = pd.DataFrame(
 st.write("First 5 scaled training rows:")
 st.dataframe(scaled_preview)
 
+st.caption(
+    "After scaling, values below the column median are negative, values equal to "
+    "it are 0, and values above it are positive, which is expected."
+)
+
 # --- Models -----------------------------------------------------------------
 st.header("Models")
+st.write("Rather than picking one algorithm at random, I selected four models from distinct "
+         "families to test different assumptions about how software defects behave—comparing "
+         "a linear baseline, a single rule-based tree, a variance-reducing ensemble, and a local "
+         "distance-based classifier.")
 st.caption("Click a tab to see each model's current settings and why it is included.")
 
 cw_label = "'balanced'" if balanced else "None"
@@ -245,7 +249,10 @@ with tab_dt:
         "A decision tree learns a series of if/else splits on feature thresholds. "
         "It is easy to explain to reviewers and needs almost no outlier handling. "
         "Capping `max_depth` stops it from growing until it memorizes the "
-        "training data."
+        "training data. Serves as an interpretable, non-linear baseline. Software "
+        "quality guidelines often rely on hard complexity cutoffs, so a single tree "
+        "tests how well simple threshold rules separate defective modules—and gives "
+        "us a transparent baseline to measure whether ensembling actually helps."
     )
 
 with tab_rf:
@@ -258,7 +265,11 @@ with tab_rf:
         "A random forest averages many trees, each trained on a random sample of "
         "rows and features. That averaging reduces the overfitting a single tree "
         "is prone to, and it handles skew and highly correlated features well "
-        "while keeping the same no-scaling convenience."
+        "while keeping the same no-scaling convenience. Upgrades the single "
+        "Decision Tree to test whether ensembling reduces overfitting on noisy "
+        "software metrics. By averaging across many trees, it stabilizes boundary "
+        "predictions and handles correlated Halstead and McCabe features without "
+        "needing scaling."
     )
 
 with tab_lr:
@@ -271,7 +282,11 @@ with tab_lr:
         "gives probabilities, making it a simple, interpretable baseline. Extreme "
         "values would distort that boundary, which is why it needs the log and "
         "robust scaling. `C` controls regularization (smaller means stronger), "
-        "which also helps with the correlated features seen earlier."
+        "which also helps with the correlated features seen earlier. Acts as our "
+        "linear baseline on the `log1p` + `RobustScaler` features. It tests whether "
+        "defect risk increases smoothly with module size and complexity, and gives "
+        "us a clean benchmark to see if non-linear trees are even necessary."
+
     )
 
 with tab_knn:
@@ -284,7 +299,11 @@ with tab_knn:
         "depends entirely on distance and needs scaled features. Using several "
         "neighbors smooths out noise, and distance weighting lets closer "
         "neighbors count more. Note that KNN has **no** `class_weight` option, so "
-        "it tends to lean toward the majority (clean) class."
+        "it tends to lean toward the majority (clean) class. Tests a purely local "
+        "assumption—whether modules with similar size and complexity profiles share "
+        "the same defect outcome—using `log1p` + `RobustScaler` distances. Because "
+        "scikit-learn's KNN doesn't support `class_weight='balanced'`, it also "
+        "shows how an unweighted distance classifier behaves on imbalanced defect data."
     )
 
 st.subheader("What class_weight='balanced' does")
@@ -306,7 +325,7 @@ st.caption(
     "raises more false alarms (lower precision), which pulls overall accuracy down."
 )
 
-st.success("All four models are fitted on the training split.")
+st.success("Success: All four models are fitted on the training split.")
 
 # Hand everything to later stages (evaluation page, etc.)
 st.session_state["trained"] = {
@@ -317,3 +336,10 @@ st.session_state["trained"] = {
     "y_test": y_test,
     "feature_names": list(X_train.columns),
 }
+
+st.info(
+    "**Next Up — Evaluating Models:** With all four models trained using leak-free "
+    "pipelines and class-imbalance adjustments, we now move to **Evaluating Models** "
+    "to compare their precision, recall, F1, and ROC-AUC on the held-out test set—seeing "
+    "which model best catches defective modules without drowning in false alarms."
+)

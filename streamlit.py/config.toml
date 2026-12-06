@@ -1,3 +1,5 @@
 [theme]
-# TODO: pick your own colors/fonts
-primaryColor = "#C0392B"
+primaryColor = "#2563EB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F0F2F6"
+textColor = "#262730"

@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import streamlit as st
 from utils import load_raw
 
+# Global Variables to map to later:
 TARGET = "defects"
 COMPLEXITY_COLS = {
     "v(g)": "Cyclomatic complexity",
@@ -12,7 +13,6 @@ COMPLEXITY_COLS = {
     "iv(g)": "Design complexity",
 }
 LABEL_MAP = {"true": 1, "false": 0, "yes": 1, "no": 0, "1": 1, "0": 0}
-
 
 def to_label(series: pd.Series) -> pd.Series:
     """Map the defects column (true/false, True/False, yes/no, 1/0) to 0/1."""
@@ -33,8 +33,10 @@ st.dataframe(raw.dtypes.astype(str).rename("dtype").to_frame())
 st.header("Missing values")
 st.markdown(
     "Missing values in this dataset are stored as the string `'?'`, which pandas "
-    "does not recognise as missing. I replace them with `NaN` and convert the "
-    "feature columns to numbers."
+    "does not recognize as missing. I replaced them with `NaN` and converted the "
+    "feature columns to numbers. The algorithms I will be using rely on mathematical "
+    "equations and numeric values, so conversion from text is a good start to being able to "
+    "use the data. "
 )
 
 df = raw.replace("?", np.nan)
@@ -53,18 +55,18 @@ else:
 
 st.write(f"**Rows with at least one missing value:** {rows_missing:,} ({pct_missing:.2f}% of the data)")
 st.markdown(
-    "**Decision:** drop those rows. The share of affected rows is tiny, so "
-    "removing them costs almost no information, and it avoids inventing values "
+    "There were no rows with at least one missing value, so "
+    "being sure of their removal them costs almost no information, and it avoids inventing values "
     "for metrics like complexity or difficulty that are hard to impute sensibly."
 )
-df = df.dropna().reset_index(drop=True)
+df = df.dropna().reset_index(drop=True) # extra check to ensure no NA
 st.write(f"Rows remaining: **{len(df):,}**")
 
 # --- Summary statistics -----------------------------------------------------
 st.header("Summary statistics")
 st.markdown(
     "`describe()` gives a holistic view of every column. To go a little deeper, "
-    "I look at the complexity measures and difficulty `d` individually."
+    "I looked at the complexity measures and difficulty `d` individually."
 )
 st.dataframe(df.describe().T)
 
@@ -82,13 +84,22 @@ stats = pd.DataFrame(
 st.dataframe(stats.style.format({"mean": "{:.4f}", "median": "{:.4f}", "max": "{:.4f}", "min": "{:.4f}"}))
 st.markdown(
     "The averages look healthy (about 6 for cyclomatic complexity, about 3 to 4 "
-    "for essential and design complexity, about 14 for difficulty), but the "
-    "maximums are enormous: 470 for cyclomatic, 402 for design, 165 for "
+    "for essential and design complexity, about 14 for difficulty), as their expected "
+    "averages fall between 1 and 10. But, the maximums are enormous: 470 for cyclomatic, "
+    "402 for design, 165 for "
     "essential and 418 for difficulty. A gap that large between the mean and the "
     "max signals a heavily right-skewed distribution. NASA treats a complexity "
     "above roughly 20 as a concern, so values in the hundreds are effectively "
-    "untestable. Likely sources are giant switch statements, auto-generated or "
-    "legacy code, and the long tail typical of the NASA JM1 dataset."
+    "untestable."
+)
+
+st.write(
+    "An interesting point to make about the NASA JM1 dataset is its clear right skewed nature."
+    "The code that makes up the dataset follows a pattern where most modules are small and simple, "
+    "with a few being massive and complex. The massive and complex code segments, called legacy functions, "
+    "can span thousands of lines of code. Despite being less than 1% of the dataset, their extremely "
+    "large values are the ultimate cause of the right skewedness and something I needed to consider "
+    "when continuing my analysis. "
 )
 
 st.subheader("Cyclomatic complexity risk bands")
@@ -107,6 +118,14 @@ st.caption(
     "1-10: simple, easy to test. 11-20: warrants closer review. "
     "21-50: complex with many branches, higher defect likelihood. "
     "50+: extremely difficult to test or maintain safely."
+)
+
+st.write(
+    "This bar graph shows the distribution of the types of code segments and where the legacy code "
+    "makes its impact: code segments composed of thousands of lines and modules increase the structural "
+    "coupling and integration complexity that define cyclomatic complexity, shown in the 50+ margin."
+    " Most of the code segments still remain in the lowest bands, 1-10, as they are smaller and less"
+    " complex. "
 )
 
 # --- Skewness and outliers --------------------------------------------------
@@ -132,6 +151,20 @@ c1, c2 = st.columns(2)
 c1.metric("Skewness (raw)", f"{raw_vals.skew():.2f}")
 c2.metric("Skewness (log1p)", f"{log_vals.skew():.2f}")
 
+st.caption(
+    "These plots show not only that the data is right-skewed, but how to fix that skew "
+    "without stripping out our strongest predictive signal. Applying `log1p(x)` compresses "
+    "the long tail so outlier-sensitive algorithms like logistic regression and K-Means aren't distorted."
+)
+
+st.write(
+    "Comparing the overall defect rate against the top 5% tail confirms that the most "
+    "complex modules are far more likely to contain defects. A common response to handling outliers "
+    "within datasets is to delete them. In this case, deleting those outliers would "
+    "discard a crucial signal, which is why I kept all rows and handled skew through "
+    "model-specific transformations and scaling instead."
+)
+
 st.markdown(
     "How each planned model deals with this skew:\n"
     "- **Decision trees** split on thresholds, so they need almost no outlier handling.\n"
@@ -153,7 +186,8 @@ m1.metric(f"95th percentile of {feature}", f"{threshold:.2f}")
 m2.metric("Defect rate, overall", f"{overall_rate:.1f}%")
 m3.metric("Defect rate, top 5% tail", f"{tail_rate:.1f}%")
 st.markdown(
-    "The extreme values are not data-entry errors; they are real, very large "
+    "To go into more depth regarding my decision to keep outliers, "
+    "the extreme values are not data-entry errors; they are real, very large "
     "modules. If the defect rate in the tail is well above the overall rate "
     "(compare the two numbers above, and try other features), then the defective "
     "class owns the tail, and deleting those rows would throw away the strongest "
@@ -177,7 +211,12 @@ st.markdown(
 neg_counts = (df[feature_cols] < 0).sum()
 neg_counts = neg_counts[neg_counts > 0]
 if neg_counts.empty:
-    st.success("No negative values found in the numeric features.")
+    st.success(
+        "No negative values found in the numeric features. Since software metrics like lines "
+        "of code and complexity cannot physically be negative, this confirms there are no "
+        "hidden sentinel error codes (like -1) and ensures `np.log1p(x)` can be applied safely "
+        "without producing `NaN`s."
+    )
 else:
     st.warning("Negative values found, which are invalid for these metrics:")
     st.dataframe(neg_counts.rename("negative count").to_frame())
@@ -198,9 +237,25 @@ counts.index = ["0 (no defect)", "1 (defect)"][: len(counts)]
 st.bar_chart(counts)
 st.write(f"**Defect rate:** {df['label'].mean() * 100:.1f}% of modules")
 st.caption(
-    "The classes are imbalanced, so accuracy alone can be misleading later; "
-    "precision, recall and F1 will be more informative."
+    "The classes are imbalanced (~22.5% defective), so accuracy alone can be misleading later. "
+    "Precision, recall, and F1 will be more informative than raw accuracy, and we may also "
+    "need class weighting or probability threshold tuning when training models so the majority "
+    "class doesn't drown out defects."
+)
+st.caption(
+    "**Why did the defect rate rise from 15.9% to 22.5%?** Almost all of the "
+    "4,296 duplicate rows removed above were identical, trivial clean modules "
+    "(such as small boilerplate functions with `defects = False`). Dropping "
+    "them prevented data leakage and revealed the true defect rate among "
+    "unique modules."
 )
 
-# Hand the cleaned frame to later stages (outliers are intentionally kept).
+# Hand the cleaned frame to later stages (outliers are intentionally kept)
 st.session_state["clean_df"] = df
+
+st.info(
+    "Next, we will continue with some exploration I did with the data, "
+    "prior to training in order to get more insight on the dataset and how "
+    "varous attributes related to each other. Click on the **Exploring Relations** "
+    "tab!"
+)

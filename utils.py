@@ -1,5 +1,5 @@
-"""Shared helpers used by every page. Keep data loading and model code here
-so each page file only has to worry about presentation."""
+"""Shared helpers used by every page. Loading and model code repeated
+here so each page file only has to worry about presentation."""
 import pandas as pd
 import streamlit as st
 

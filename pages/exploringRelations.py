@@ -12,7 +12,6 @@ from utils import load_raw
 TARGET = "defects"
 LABEL_MAP = {"true": 1, "false": 0, "yes": 1, "no": 0, "1": 1, "0": 0}
 
-
 # ----------------------------------------------------------------------------
 # Data: reuse the cleaned frame from Stage 1, or rebuild it if this page is
 # opened first.
@@ -43,7 +42,6 @@ def split(df: pd.DataFrame):
 def spearman_matrix(X: pd.DataFrame) -> pd.DataFrame:
     return X.corr(method="spearman")
 
-
 df = get_clean_df()
 X_train, X_test, y_train, y_test = split(df)
 corr = spearman_matrix(X_train)
@@ -58,7 +56,7 @@ st.caption(
 st.header("Correlation matrix")
 st.markdown(
     "A correlation matrix is a good starting point for comparing every feature "
-    "against every other one. I use **Spearman** rather than Pearson: Spearman "
+    "against every other one. I used **Spearman** rather than Pearson: Spearman "
     "works on ranks, so it is not thrown off by the extreme right-skew in this "
     "dataset (a few modules with complexity in the hundreds), and it still "
     "captures any monotonic relationship."
@@ -80,6 +78,7 @@ st.markdown(
     "duplicate pairs before sorting."
 )
 
+# Uses a boolean datatype to map correlation matrix (keeps upper triangle of values)
 upper_tri = corr.where(np.triu(np.ones(corr.shape), k=1).astype(bool))
 top_pairs = upper_tri.unstack().dropna().sort_values(ascending=False)
 
@@ -136,7 +135,9 @@ if notes:
 
 st.subheader("Why near-duplicates matter (multicollinearity)")
 st.markdown(
-    "Pairs this strongly correlated carry almost the same information, which is "
+    "A common pattern amongst the most correlated pairs included those that were inverses "
+    "or used to calculate the other value in the pair. Pairs this strongly correlated carry "
+    "almost the same information, which is "
     "called **multicollinearity**. The practical effects depend on the model:\n"
     "- **Decision trees** are largely unaffected, since a tree simply picks one of "
     "the duplicates to split on.\n"
@@ -172,9 +173,18 @@ ax.set_title(f"{feat} by defect status (log1p scale)")
 fig.tight_layout()
 st.pyplot(fig)
 plt.close(fig)
+st.write(
+    "This explorer checks how cleanly any single metric separates defective modules "
+    "from clean ones. Use the boxplot to compare medians and interquartile ranges, "
+    "or switch to the density-normalised histogram to see how the two class distributions "
+    "overlap without the majority clean class drowning out the minority defect class."
+)
+
 st.caption(
-    "Values are shown on a log1p scale so the long tail does not squash the plot. "
-    "Histograms are density-normalised per class, because the classes are imbalanced."
+    "Values are shown on a `log1p` scale so extreme right-skewed outliers do not squash "
+    "the main distribution. Because clean and defective modules heavily overlap across "
+    "every individual feature, no single threshold rule can reliably isolate bugs—motivating "
+    "the multi-feature models trained on the next page."
 )
 
 st.subheader("Correlation of each feature with the target")
@@ -182,7 +192,7 @@ target_corr = X_train.corrwith(y_train, method="spearman").sort_values()
 fig, ax = plt.subplots(figsize=(8, 6))
 target_corr.plot(kind="barh", color="teal", ax=ax)
 ax.set_xlabel("Spearman correlation with defects (1 = defective)")
-ax.axvline(0, color="black", linewidth=0.8)
+ax.axvline(0, color="black", linewidth=0.8) # (a solid vertical reference line)
 fig.tight_layout()
 st.pyplot(fig)
 plt.close(fig)
@@ -215,6 +225,14 @@ m1.metric("Spearman(b, defects)", f"{b.corr(y_train, method='spearman'):.3f}")
 m2.metric("ROC AUC of b as a score", f"{roc_auc_score(y_train, b):.3f}")
 st.caption("AUC of 0.5 means no better than a coin flip; 1.0 means a perfect ranking.")
 
+st.write(
+    "While defective modules have a higher "
+    "average `b` (**0.503** vs. **0.201**), their medians are very close "
+    "(**0.170** vs. **0.090**) and their ranges heavily overlap. Because clean "
+    "modules still reach `b = 6.67`, no single cutoff can cleanly separate buggy "
+    "code from clean code."
+)
+
 b_max = float(b.quantile(0.99))
 thr = st.slider(
     "Predict 'defective' when b is above...",
@@ -233,11 +251,17 @@ p_col, r_col = st.columns(2)
 p_col.metric("Precision", f"{precision_score(y_train, pred, zero_division=0):.3f}")
 r_col.metric("Recall", f"{recall_score(y_train, pred, zero_division=0):.3f}")
 st.markdown(
-    "Since `b` is computed from volume, it is only a size-based guess. Moving the "
-    "threshold shows the trade-off: catching more defective modules (recall) "
-    "comes at the cost of flagging more clean ones (precision). The machine "
-    "learning models should be able to beat this single-formula baseline by using "
-    "all features together."
+    "Since `b` is computed from volume, it is only a size-based guess. "
+    "Dragging the slider shows the core challenge of QA defect triage: at a "
+    "high cutoff (e.g., `b > 1.28`), **Precision** is **0.524** so you avoid "
+    "false alarms, but **Recall** drops to **0.081**—missing over 90% of real "
+    "defects. Lowering the cutoff catches more bugs, but false positives spike "
+    "and waste code-review time.\n\n"
+    "Across all possible thresholds, `b` achieves an **ROC AUC of 0.599**—only "
+    "slightly better than a random coin flip (**0.50**). This sets the baseline "
+    "benchmark: because a single size formula cannot capture why modules fail, "
+    "the machine learning models need to combine multiple structural and "
+    "complexity features to beat **0.599**."
 )
 
 # --- Preprocessing plan -----------------------------------------------------
@@ -285,7 +309,7 @@ plan = pd.DataFrame(
     columns=["Model", "Preprocessing", "Why"],
 )
 st.dataframe(plan, hide_index=True, use_container_width=True)
-st.info(
+st.caption(
     "Whatever transform or scaler is used must be **fit on the training split "
     "only** and then applied to the test split. Fitting on all the data would "
     "leak test-set information into training."
