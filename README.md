@@ -4,7 +4,7 @@ An interactive Streamlit app that walks through a complete machine learning work
 
 The goal is to predict whether a software module is **defective** from static code metrics (lines of code, cyclomatic complexity, Halstead measures, and so on), and to understand how well that works and why.
 
-[![Streamlit App](https://streamlit.io)](https://hannahross031-softwaredefectanalysis-app-imruyz.streamlit.app/)
+Check out the live [Streamlit App](https://hannahross031-softwaredefectanalysis-app-imruyz.streamlit.app/) here!
 
 ## Research questions
 
