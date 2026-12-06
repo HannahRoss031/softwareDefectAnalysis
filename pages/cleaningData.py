@@ -94,7 +94,7 @@ st.markdown(
 )
 
 st.write(
-    "An interesting point to make about the NASA JM1 dataset is its clear right skewed nature."
+    "An interesting point to make about the NASA JM1 dataset is its clear right skewed nature. "
     "The code that makes up the dataset follows a pattern where most modules are small and simple, "
     "with a few being massive and complex. The massive and complex code segments, called legacy functions, "
     "can span thousands of lines of code. Despite being less than 1% of the dataset, their extremely "
@@ -191,7 +191,7 @@ st.markdown(
     "modules. If the defect rate in the tail is well above the overall rate "
     "(compare the two numbers above, and try other features), then the defective "
     "class owns the tail, and deleting those rows would throw away the strongest "
-    "signal. So I **keep** the outliers and handle skew per model with "
+    "signal. So I kept the outliers and handle skew per model with "
     "transformation, scaling and capping rather than removal."
 )
 
